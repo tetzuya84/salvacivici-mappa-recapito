@@ -2,7 +2,7 @@
   'use strict';
   const $=id=>document.getElementById(id);
   const SC=window.SC;
-  const state={records:[],mapRecords:[],gps:null,editingId:null,db:null,toastTimeout:0};
+  const state={records:[],mapRecords:[],catalog:null,catalogReady:false,routeReady:true,gps:null,editingId:null,db:null,toastTimeout:0};
   const DBNAME='salvacivici-mappa-recapito-v1';
   const STORE='civici';
   const MAP_STORE='civici-mappa';
@@ -25,28 +25,32 @@
     request.onsuccess=()=>resolve(request.result);
     request.onerror=()=>reject(request.error||new Error('Impossibile aprire archivio.'));
   });}
-  function readMapAll(){return new Promise((resolve,reject)=>{
+  function readLegacyMapAll(){return new Promise((resolve,reject)=>{
     const request=state.db.transaction(MAP_STORE,'readonly').objectStore(MAP_STORE).getAll();
     request.onsuccess=()=>resolve(request.result||[]);
     request.onerror=()=>reject(request.error||new Error('Lettura della Mappa non riuscita.'));
   });}
-  async function refreshPublishedMap(){
-    state.mapRecords=(await readMapAll()).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+  // Legacy civici-mappa resta immutato; il catalogo privato ha una cache indipendente.
+  async function applyCatalog(catalog){
+    const first=!state.catalogReady;
+    if(!catalog){state.catalog=null;state.mapRecords=[];state.catalogReady=false;state.routeReady=true;
+      if($('catalog-status'))$('catalog-status').textContent='Mappa: accedi per caricare il catalogo.';
+      window.dispatchEvent(new Event('salvacivici:mapchanged'));return;}
+    if(window.SCCloud?.getIdentity?.()?.uid!==catalog.ownerUid)throw Error('Account catalogo cambiato.');
+    if(!Array.isArray(catalog.records)||catalog.records.some(r=>!SC.isRecord(r)))throw Error('Catalogo non valido.');
+    if(first){
+      // Migrazione non distruttiva delle tappe già selezionate. Mai geocodifica.
+      try{const old=await readLegacyMapAll(),byKey=new Map(catalog.records.map(r=>[r.masterKey,r.id]));
+        const aliases=new Map(old.map(r=>[r.id,byKey.get([r.comune,r.via,r.civico].join('|'))]).filter(x=>x[1]));
+        if(window.SCCloud?.getIdentity?.()?.uid!==catalog.ownerUid)throw Error('Account cambiato.');
+        giro.remapCatalogIds?.(aliases,new Set(catalog.records.map(r=>r.id)));state.routeReady=true;
+      }catch(_){state.routeReady=false;toast('Giro precedente conservato: verifica la migrazione delle tappe.');}
+    }
+    if(window.SCCloud?.getIdentity?.()?.uid!==catalog.ownerUid)throw Error('Account catalogo cambiato.');
+    state.catalog=catalog;state.mapRecords=catalog.records.slice();state.catalogReady=true;
+    if($('catalog-status'))$('catalog-status').textContent='Mappa: '+catalog.records.length+' civici · revisione '+catalog.revision+'.';
     window.dispatchEvent(new Event('salvacivici:mapchanged'));
   }
-  // Solo aggiunte e correzioni già sincronizzate: nessun clear(), delete()
-  // o riferimento al negozio delle acquisizioni.
-  function applyMapSnapshot(records){return new Promise((resolve,reject)=>{
-    if(!Array.isArray(records)||records.some(r=>!SC.isRecord(r))||
-       new Set(records.map(r=>r.id)).size!==records.length){
-      reject(new Error('Mappa ricevuta non valida.'));return;
-    }
-    const tx=state.db.transaction(MAP_STORE,'readwrite'),store=tx.objectStore(MAP_STORE);
-    records.forEach(record=>store.put(record));
-    tx.oncomplete=()=>{refreshPublishedMap().then(resolve,reject);};
-    tx.onerror=()=>reject(tx.error||new Error('Mappa non aggiornata.'));
-    tx.onabort=()=>reject(tx.error||new Error('Aggiornamento Mappa annullato.'));
-  });}
   function readAll(){return new Promise((resolve,reject)=>{
     const request=state.db.transaction(STORE,'readonly').objectStore(STORE).getAll();
     request.onsuccess=()=>resolve(request.result||[]);
@@ -59,13 +63,18 @@
     transaction.onerror=()=>reject(transaction.error||new Error('Scrittura non riuscita.'));
     transaction.onabort=()=>reject(transaction.error||new Error('Scrittura annullata.'));
   });}
-  function applySnapshot(records){return new Promise((resolve,reject)=>{
+  // Compare-and-swap locale dentro la stessa transazione: non perdere un nuovo GPS.
+  function applySnapshot(records,expected){return new Promise((resolve,reject)=>{
     const tx=state.db.transaction(STORE,'readwrite'),store=tx.objectStore(STORE);
-    store.clear();
-    records.forEach(r=>store.put(r));
+    const request=store.getAll();
+    request.onsuccess=()=>{try{
+      if(!window.SCCatalog.compareSnapshots(request.result||[],expected)){tx.abort();return;}
+      if(!Array.isArray(records)||records.some(r=>!SC.isRecord(r))||new Set(records.map(r=>r.id)).size!==records.length){tx.abort();return;}
+      store.clear();records.forEach(r=>store.put(r));
+    }catch(_){tx.abort();}};
     tx.oncomplete=()=>{refresh().then(resolve,reject);};
     tx.onerror=()=>reject(tx.error||new Error('Ripristino archivio non riuscito.'));
-    tx.onabort=()=>reject(tx.error||new Error('Ripristino archivio annullato.'));
+    tx.onabort=()=>reject(tx.error||new Error('Archivio cambiato: nessuna cancellazione locale.'));
   });}
   function writeMany(records){return new Promise((resolve,reject)=>{
     const transaction=state.db.transaction(STORE,'readwrite');
@@ -99,28 +108,29 @@
     const status=$('overview-cloud-status');
     if(!status)return;
     if(!navigator.onLine){
-      status.textContent='Offline · mappa locale disponibile.';
+      status.textContent=state.catalogReady?'Offline · ultimo catalogo verificato disponibile.':'Offline · catalogo non ancora scaricato.';
       return;
     }
-    status.textContent='Controllo civici sul cloud…';
+    status.textContent='Verifico il catalogo pubblicato…';
     let result;
     try{result=await window.SCCloud?.refreshForMap?.();}
     catch(_){result={ok:false,reason:'error'};}
     if($('page-map').hidden)return;
     if(result?.ok){
-      status.textContent=(result.changed?'Mappa permanente aggiornata · ':'Mappa permanente verificata · ')+result.count+' civici.';
+      status.textContent=(result.changed?'Catalogo aggiornato · ':'Catalogo verificato · ')+result.count+' civici.';
     }else{
       const messages={
         busy:'Controllo cloud già in corso. I civici locali sono disponibili.',
         offline:'Offline · mappa locale disponibile.',
-        'not-connected':'Mappa permanente locale · accedi con Google in Dati.',
+        'not-connected':'Accedi con Google in Dati per scaricare il catalogo privato.',
+        'catalog-unavailable':'Catalogo non ancora pubblicato · nessuna acquisizione trasferita.',
         editing:'Chiudi prima la modifica del civico.',
         'local-changes':'Hai civici da sincronizzare: vai in Archivio.',
         'map-conflict':'Attenzione: civici diversi fra iPhone e cloud. Nessuna posizione sostituita. Controlla i punti in Archivio.',
         'first-sync':'Prima sincronizzazione da eseguire nell’Archivio.',
         'account-mismatch':'Account cloud differente: archivio locale conservato.',
         'local-changed-during-read':'Archivio modificato: sincronizza dall’Archivio.',
-        error:'Cloud non disponibile · mappa locale conservata.'
+        error:state.catalogReady?'Catalogo non raggiungibile · ultima copia verificata conservata.':'Catalogo non disponibile; nessuna acquisizione trasferita.'
       };
       status.textContent=messages[result?.reason]||'Mappa permanente locale disponibile.';
     }
@@ -145,6 +155,7 @@
     if(tab==='giro'){
       giro.open();
       giroPreview.activate();
+      void refreshMapFromCloud();
     }else giro.close();
     if(tab==='map'){
       // iOS: la richiesta di accesso alla bussola deve partire dal tocco sul tab.
@@ -265,8 +276,7 @@
           label.textContent='Non disponibile';
         }else if(result.ok){
           status.dataset.result='success';
-          status.textContent='Sincronizzazione completata · Archivio: '+result.count+
-            ' · Mappa permanente: '+result.mapCount+' civici.';
+          status.textContent='Acquisizioni sincronizzate: '+result.count+' · catalogo separato.';
           label.textContent='Sincronizzato';
         }else{
           status.dataset.result='error';
@@ -391,44 +401,25 @@
   });
   const mapOverview=window.SCMapOverview.create({
     getRecords:()=>state.mapRecords,
-    onVerify:async record=>{
-      const current=state.records.find(r=>r.id===record.id);
-      if(current){mapReview.openArchive(current);return;}
-      // Un punto resta sulla Mappa anche dopo la pulizia dell'Archivio.
-      // Per modificarlo, lo si riporta prima tra le acquisizioni, senza
-      // alterare il punto pubblicato fino alla successiva sincronizzazione.
-      const confirmed=await confirmAction('Correggere un civico già pubblicato?',
-        'Il punto rimane sulla Mappa. Per correggerlo lo riporterò nell’Archivio e la nuova posizione sarà pubblicata solo quando sincronizzi.',
-        'Prepara correzione');
-      if(!confirmed)return;
-      try{
-        await addRecoveredRecords([record]);
-        mapReview.openArchive(record);
-      }catch(_){toast('Non posso preparare la correzione: controlla l’Archivio.');}
-    },
-    onEditData:async record=>{
-      const current=state.records.find(r=>r.id===record.id);
-      if(current){editRecord(current);return;}
-      // Un dato pubblicato non si riscrive direttamente sulla Mappa:
-      // viene copiato in Archivio per essere verificato e sincronizzato.
-      const approved=await confirmAction('Modificare i dati del civico?',
-        'Riporterò il civico pubblicato nell’Archivio per correggere comune, via o numero. La Mappa manterrà i vecchi dati finché non sincronizzi la modifica.',
-        'Prepara modifica');
-      if(!approved)return;
-      try{
-        await addRecoveredRecords([record]);
-        const staged=state.records.find(r=>r.id===record.id);
-        if(!staged)throw Error('Record non presente dopo il recupero.');
-        editRecord(staged);
-      }catch(_){toast('Non posso preparare la modifica: verifica l’Archivio.');}
-    },
+    onVerify:async record=>{const staged=await stageCorrection(record);if(staged)mapReview.openArchive(staged);},
+    onEditData:async record=>{const staged=await stageCorrection(record);if(staged)editRecord(staged);},
     notify:toast
   });
+  async function stageCorrection(record){
+    const existing=state.records.find(r=>r.catalogRef===record.id);
+    if(existing)return existing;
+    if(!await confirmAction('Segnalare una correzione?',
+      'Creo una nuova acquisizione del turno. Il catalogo resterà invariato fino alla pubblicazione verificata.', 'Prepara correzione'))return null;
+    const staged={id:makeId(),catalogRef:record.id,sourceMasterKey:record.masterKey,
+      comune:record.comune,via:record.via,civico:record.civico,lat:record.lat,lon:record.lon,
+      createdAt:new Date().toISOString(),positionSource:'catalog_reference'};
+    try{await addRecoveredRecords([staged]);return staged;}catch(_){toast('Correzione non salvata.');return null;}
+  }
   // Il Giro legge soltanto i civici pubblicati, mai l'Archivio delle acquisizioni.
   const giroPreview=window.SCGiroPreview.create();
   const giro=window.SCGiro.create({
-    getRecords:()=>state.mapRecords,
-    areRecordsReady:()=>!!state.db,
+    getRecords:()=>state.routeReady?state.mapRecords:[],
+    areRecordsReady:()=>state.catalogReady&&state.routeReady,
     drawRoute:route=>giroPreview.draw(route),
     notify:toast
   });
@@ -754,10 +745,8 @@
       heading.append(elt('h3','',`${r.via}, ${r.civico}`),elt('p','',r.comune));
       const source=r.positionSource==='manual'?'Pin corretto':r.positionSource==='gps_confirmed'?'Verificato':'Da verificare';
       head.append(heading,elt('span','record-badge',source));
-      const mapped=state.mapRecords.find(p=>p.id===r.id);
-      const publication=!mapped?'Da pubblicare nella Mappa':
-        window.SCCloudMerge.same(mapped,r)?'Già pubblicato nella Mappa':'Modifiche da sincronizzare';
-      const publicationInfo=elt('p','record-publication',publication);
+      const publicationInfo=elt('p','record-publication','Da consegnare a fine turno');
+      window.SCCloud?.isPublished?.(r).then(ok=>{if(ok)publicationInfo.textContent='Pubblicazione verificata';}).catch(()=>{});
       const time=new Date(r.createdAt).toLocaleString('it-IT',{dateStyle:'short',timeStyle:'short'});
       const rawAccuracy=r.gpsOriginal?.accuracy??r.accuracy;
       const accuracyText=Number.isFinite(rawAccuracy)&&rawAccuracy>0?'±'+Math.round(rawAccuracy)+' m':'precisione non disponibile';
@@ -793,10 +782,10 @@
     if(!comune||!via||!civico){toast('Compila tutti i campi.');return;}
     const updated={...record,comune,via,civico};
     try{await writeOne(updated);$('edit-dialog').close();await refresh();
-      toast('Dati aggiornati nell’Archivio. Sincronizza per aggiornare anche la Mappa permanente.');}catch(e){toast('Modifica non riuscita.');}
+      toast('Dati aggiornati nell’Archivio. La Mappa si aggiorna dopo la pubblicazione.');}catch(e){toast('Modifica non riuscita.');}
   });
   async function deleteRecord(r){
-    const published=state.mapRecords.some(p=>p.id===r.id);
+    const published=await window.SCCloud?.isPublished?.(r);
     const answer=await confirmAction('Eliminare il civico dall’Archivio?',
       published
         ?`Il civico ${r.via} ${r.civico} sarà eliminato dalle acquisizioni, ma RIMARRÀ nella Mappa permanente. Sincronizza per aggiornare l’Archivio degli altri dispositivi.`
@@ -814,11 +803,11 @@
     const total=(await readAll()).length;
     if(!total){toast('Archivio già vuoto.');return;}
     const first=await confirmAction('Eliminare tutte le acquisizioni?',
-      'Sono presenti '+total+' acquisizioni. Cancelleremo SOLO l’Archivio, non i punti pubblicati sulla Mappa permanente. Verifica prima di procedere: i civici non sincronizzati non saranno sulla Mappa.',
+      'Sono presenti '+total+' acquisizioni. Il catalogo e i backup non saranno toccati. La cancellazione è consentita solo dopo verifica di pubblicazione e copia salvata.',
       'Prima conferma');
     if(!first)return;
     const second=await confirmAction('Seconda conferma: cancellazione totale',
-      'Stai eliminando '+total+' acquisizioni dall’Archivio del dispositivo e da quello condiviso. LA MAPPA PERMANENTE NON SARÀ CANCELLATA. Le acquisizioni mai pubblicate possono andare perse.',
+      'Elimina '+total+' acquisizioni del turno, solo dopo conferma del catalogo, ricevute e backup. Nessun civico della Mappa sarà eliminato.',
       'ELIMINA TUTTI');
     if(!second)return;
     const button=$('delete-all-records');
@@ -846,14 +835,11 @@
     setTimeout(()=>URL.revokeObjectURL(url),10000);
     toast(`Esportazione di ${filename} avviata.`);
   }
-  $('export-csv').addEventListener('click',async()=>{
-    if(!state.mapRecords.length){toast('La Mappa non contiene ancora civici pubblicati. Sincronizza prima dall’Archivio.');return;}
-    await shareOrDownload(`MappaCivici_${filenameDate()}.csv`,'text/csv;charset=utf-8',SC.csv(state.mapRecords));
-  });
   $('export-json').addEventListener('click',async()=>{
     if(!state.records.length){toast('Non ci sono civici da salvare.');return;}
-    const backup={app:'SalvaCivici',version:1,exportedAt:new Date().toISOString(),records:state.records};
-    await shareOrDownload(`SalvaCivici_backup_${filenameDate()}.json`,'application/json',JSON.stringify(backup,null,2));
+    try{const backup=window.SCCatalog.createTurnExport(await readAll());
+      await shareOrDownload(`SalvaCivici_backup_${filenameDate()}.json`,'application/json',JSON.stringify(backup,null,2));
+    }catch(_){toast('Salvataggio acquisizioni non riuscito: nessun dato cancellato.');}
   });
 
 
@@ -875,13 +861,12 @@
     });
   }
   (async()=>{
-    try{state.db=await dbOpen();await refresh();await refreshPublishedMap();}catch(error){toast('Archivio locale non disponibile: impossibile salvare i civici.');$('save-button').disabled=true;}
+    try{state.db=await dbOpen();await refresh();}catch(error){toast('Archivio locale non disponibile: impossibile salvare i civici.');$('save-button').disabled=true;}
     // Apertura sempre dalla schermata Salva: non toccare l'archivio persistente.
     $('indirizzo').value='';showComune('');
     showPage('capture');
     updateGpsUI();
-    if(window.SCDrive)window.SCDrive.init({getRecords:readAll,getMapRecords:readMapAll,addRecoveredRecords,confirmAction});
-    if(window.SCCloud)window.SCCloud.init({getRecords:readAll,applySnapshot,getMapRecords:readMapAll,applyMapSnapshot,confirmAction,toast});
+    if(window.SCCloud&&state.db)window.SCCloud.init({getRecords:readAll,applySnapshot,applyCatalog,confirmAction,toast});
     setupAppUpdates();
     startGpsAcquisition();
   })();

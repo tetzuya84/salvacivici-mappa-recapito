@@ -409,6 +409,18 @@ function create({getRecords,drawRoute,notify,areRecordsReady=()=>true}){
  }
  // La nuova scheda Giro e' gestita dalla barra di navigazione principale.
  // Il passaggio Mappa/Giro non azzera selezione o sequenza.
+ function remapCatalogIds(aliases,validIds){
+  const previous=[...selected];
+  const unresolved=previous.filter(id=>!validIds.has(id)&&!aliases.has(id));
+  if(previous.some(id=>!validIds.has(id))){
+    try{localStorage.setItem('salvacivici-giro-v1-before-catalog-'+Date.now(),JSON.stringify({selected:previous,manualOrder:manualOrderIds}));}catch(_){throw Error('Impossibile conservare il giro precedente.');}
+  }
+  const mapId=id=>validIds.has(id)?id:aliases.get(id);
+  selected=new Set(previous.map(mapId).filter(Boolean));
+  manualOrderIds=[...new Set(manualOrderIds.map(mapId).filter(Boolean))];
+  manualMode=manualOrderIds.length>0;save();
+  if(unresolved.length)notify?.('Giro precedente conservato: '+unresolved.length+' tappe richiedono riconciliazione.');
+ }
  function open(){syncRecords();}
  function close(){/* Stato del Giro mantenuto sul dispositivo. */}
 
@@ -431,7 +443,7 @@ function create({getRecords,drawRoute,notify,areRecordsReady=()=>true}){
  });
  root.addEventListener('salvacivici:mapchanged',syncRecords);
  restore();syncRecords();renderItinerary();
- return {refresh:syncRecords,open,close,
+ return {refresh:syncRecords,open,close,remapCatalogIds,
   helpers:{heuristic,distance,routeDistance,appleRoute,googleRoute}};
 }
 root.SCGiro={create,helpers:{heuristic,distance,routeDistance,appleRoute,googleRoute}};

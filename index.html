@@ -99,14 +99,14 @@
           <span class="archive-pull-spinner"></span>
           <span id="archive-pull-label">Trascina per sincronizzare</span>
         </div>
-        <div class="intro"><p class="eyebrow">ARCHIVIO DI LAVORO</p><h1 id="records-title">Acquisizioni del turno</h1><p class="subtitle">Controlla e correggi i civici prima di pubblicarli sulla Mappa. Dopo la sincronizzazione puoi svuotare l’Archivio senza eliminare i punti pubblicati.</p>
+        <div class="intro"><p class="eyebrow">ARCHIVIO DI LAVORO</p><h1 id="records-title">Acquisizioni del turno</h1><p class="subtitle">Le acquisizioni del turno, in attesa di consegna e pubblicazione.</p>
           <p class="archive-swipe-hint">↓ Trascina verso il basso per sincronizzare</p>
         </div>
         <p id="archive-pull-status" class="archive-pull-status" role="status" aria-live="polite" hidden></p>
         <button id="archive-sync-keyboard" class="sr-only" type="button">Sincronizza archivio cloud</button>
         <div class="stats-row"><div class="stat"><strong id="total-records">0</strong><span>Civici</span></div><div class="stat"><strong id="total-towns">0</strong><span>Comuni</span></div></div>
         <label class="sr-only" for="search">Cerca civici</label><input id="search" class="search" type="search" placeholder="Cerca via, civico o comune…">
-        <p class="archive-map-help">Sincronizza per pubblicare i punti nella Mappa permanente. Le acquisizioni restano qui finché non le elimini volontariamente.</p>
+        <p class="archive-map-help">Sincronizza solo le acquisizioni tra dispositivi. A fine turno salva il file e consegnalo per la pubblicazione.</p>
         <div id="record-list" class="records-list"></div>
         <div class="empty-state" id="records-empty" hidden><strong>Nessun risultato</strong><p>Le nuove acquisizioni appariranno qui. I civici pubblicati restano nella Mappa.</p></div>
       </section>
@@ -114,6 +114,7 @@
 
       <section id="page-map" class="page map-screen" hidden aria-labelledby="overview-title" data-no-swipe>
         <h1 id="overview-title" class="sr-only">Mappa dei civici pubblicati</h1>
+        <p id="overview-cloud-status" class="sr-only" role="status" aria-live="polite">Catalogo in caricamento.</p>
         <div class="overview-map-wrap" data-no-swipe>
           <div id="overview-canvas" class="overview-map" aria-label="Mappa interattiva dei civici pubblicati"></div>
           <p id="overview-loading" class="overview-loading" role="status">Caricamento cartografia…</p>
@@ -141,12 +142,8 @@
         <div id="overview-filter-panel" class="overview-filter-panel" data-no-swipe hidden>
           <div class="overview-filters">
             <div><label for="overview-town">Comune</label><select id="overview-town"><option value="">Tutti i comuni</option></select></div>
-            <div><label for="overview-status-filter">Stato</label><select id="overview-status-filter">
-              <option value="">Tutti i punti</option><option value="unverified">Da verificare</option>
-              <option value="verified">Verificati</option><option value="manual">Pin corretti</option>
-            </select></div>
           </div>
-          <p class="overview-legend"><span class="overview-legend-dot unknown"></span> Da verificare <span class="overview-legend-dot checked"></span> Verificato <span class="overview-legend-dot moved"></span> Corretto</p>
+          <p class="overview-legend">Catalogo pubblicato · la posizione fisica della cassetta non è certificata dalla pubblicazione.</p>
         </div>
         <p id="overview-filter-result" class="overview-filter-result" role="status" aria-live="polite" hidden></p>
         <div class="map-style-controls overview-map-style-controls" data-no-swipe>
@@ -177,8 +174,8 @@
               <a id="overview-google" class="overview-alt-nav" target="_blank" rel="noopener noreferrer">Alternativa: Google Maps</a>
             </div>
             <div class="overview-edit-actions" data-no-swipe>
-              <button id="overview-edit-pin" type="button" class="overview-edit-pin" hidden aria-label="Modifica il pin selezionato">✎ Modifica pin</button>
-              <button id="overview-edit-data" type="button" class="overview-edit-pin" hidden aria-label="Modifica i dati del civico selezionato">✎ Modifica dati</button>
+              <button id="overview-edit-pin" type="button" class="overview-edit-pin" hidden aria-label="Modifica il pin selezionato">✎ Segnala correzione pin</button>
+              <button id="overview-edit-data" type="button" class="overview-edit-pin" hidden aria-label="Modifica i dati del civico selezionato">✎ Segnala correzione indirizzo</button>
             </div>
           </div>
         </div>
@@ -225,71 +222,23 @@
       </section>
 
       <section id="page-data" class="page" hidden aria-labelledby="data-title">
-        <div class="intro"><p class="eyebrow">I TUOI DATI</p><h1 id="data-title">Esporta e proteggi</h1><p class="subtitle">I civici restano disponibili sul dispositivo. Solo tu decidi quando sincronizzarli nel cloud.</p></div>
+        <div class="intro"><p class="eyebrow">I TUOI DATI</p><h1 id="data-title">Dati</h1><p class="subtitle">I civici restano disponibili sul dispositivo. Solo tu decidi quando sincronizzarli nel cloud.</p></div>
         <div class="data-card cloud-card google-account-card">
           <div class="data-icon" aria-hidden="true">☁</div>
-          <h2>Account Google</h2>
-          <p class="account-intro">Un solo account per sincronizzare i civici tra dispositivi e conservare copie di sicurezza nel tuo Google Drive personale.</p>
-          <div id="cloud-config" class="cloud-credentials" hidden>
-            <h3>Configurazione archivio cloud</h3>
-            <label for="cloud-project" class="field-label">ID progetto Firebase</label>
-            <input id="cloud-project" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="salvacivici-mappa-recapito">
-            <label for="cloud-api-key" class="field-label">Chiave API web Firebase (non è una password)</label>
-            <input id="cloud-api-key" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza...">
-            <button id="cloud-save-config" type="button" class="secondary full">Salva configurazione</button>
-          </div>
+          <h2>Sincronizzazione dispositivi</h2>
+          <p>Un solo account Google. Acquisizioni e catalogo pubblicato restano separati.</p>
           <div id="cloud-google-entry" class="cloud-credentials" hidden>
-            <p id="cloud-google-help">Un accesso Google collega l’archivio cloud e autorizza i backup sul tuo Drive personale.</p>
-            <button id="cloud-google-login" type="button" class="cloud-google-button full" disabled>
-              <span class="google-g" aria-hidden="true">G</span> <span id="cloud-google-label">Accedi con Google</span>
-            </button>
+            <button id="cloud-google-login" type="button" class="cloud-google-button full" disabled><span class="google-g" aria-hidden="true">G</span> <span id="cloud-google-label">Accedi con Google</span></button>
           </div>
-          <div id="cloud-login-panel" class="cloud-credentials" hidden>
-            <details class="cloud-email-fallback">
-              <summary>Accesso con email e password (alternativa)</summary>
-              <p>Disponibile se il browser non permette l'accesso Google. In questo caso il backup Drive richiede l'autorizzazione Google.</p>
-              <label for="cloud-email" class="field-label">Email</label>
-              <input id="cloud-email" type="email" inputmode="email" autocomplete="username" autocapitalize="off">
-              <label for="cloud-password" class="field-label">Password Firebase</label>
-              <input id="cloud-password" type="password" autocomplete="current-password">
-              <button id="cloud-login" type="button" class="primary full">Accedi con email</button>
-              <button id="cloud-register" type="button" class="text-button">Crea account con email</button>
-            </details>
-          </div>
-          <div id="cloud-account" hidden>
-            <p id="cloud-identity" class="cloud-identity"></p>
-            <button id="cloud-logout" type="button" class="text-button">Disconnetti</button>
-          </div>
-          <div class="account-service-list">
-            <section class="account-service" aria-labelledby="cloud-service-title">
-              <h3 id="cloud-service-title">Sincronizzazione dispositivi</h3>
-              <p id="cloud-status" class="cloud-status" role="status" aria-live="polite">Verifica archivio cloud…</p>
-              <p class="cloud-help">Invia le modifiche dall'Archivio trascinando verso il basso. I civici già salvati restano consultabili anche offline.</p>
-            </section>
-            <section class="account-service" aria-labelledby="drive-service-title">
-              <h3 id="drive-service-title">Backup su Google Drive</h3>
-              <p id="drive-status" class="cloud-status" role="status" aria-live="polite">Drive si attiva con lo stesso accesso Google.</p>
-              <p class="cloud-help">Il backup tecnico comprende i civici dell’Archivio e della Mappa permanente. Dopo la sincronizzazione l’app verifica una copia nel tuo Drive, quando l’autorizzazione Google è attiva.</p>
-              <details class="cloud-email-fallback" id="drive-safety-options">
-                <summary>Opzioni di sicurezza</summary>
-                <button id="drive-recover" type="button" class="secondary full" hidden>Recupera civici mancanti</button>
-                <button id="drive-backup" type="button" class="secondary full">Verifica e salva una copia ora</button>
-                <p class="cloud-help">Il recupero richiede conferma, aggiunge solo i civici mancanti e non modifica quelli esistenti.</p>
-              </details>
-              <p class="cloud-help">Non creiamo più elenchi Google Sheets consultabili dall’app. Le copie precedenti restano intatte; il proprietario conserva comunque il controllo dei file nel proprio Google Drive.</p>
-              <p class="cloud-help">Firebase sincronizza i dispositivi; Google My Maps non viene modificata dal backup.</p>
-            </section>
-          </div>
+          <div id="cloud-account" hidden><p id="cloud-identity" class="cloud-identity"></p><button id="cloud-logout" type="button" class="text-button">Disconnetti</button></div>
+          <p id="cloud-status" class="cloud-status" role="status" aria-live="polite">Verifica account…</p>
+          <p id="catalog-status" class="cloud-help" role="status">Mappa: catalogo da verificare.</p>
+          <button id="cloud-sync-now" type="button" class="primary full" disabled>Sincronizza dispositivi</button>
         </div>
-        <div class="data-card"><div class="data-icon">▣</div><h2>Salvataggi</h2><p>Scarica una copia di tutte le acquisizioni per conservarle al sicuro.</p><button id="export-json" type="button" class="secondary full">Scarica tutte le acquisizioni</button></div>
-        <div class="data-card danger-zone">
-          <h2>Elimina tutte le acquisizioni</h2>
-          <p>Questa operazione elimina le <strong>acquisizioni</strong> dall’Archivio e dal cloud condiviso, <strong>non i civici già pubblicati sulla Mappa permanente</strong>. I civici non ancora sincronizzati non compariranno nella Mappa. Richiede due conferme, accesso Google e verifica cloud. I backup precedenti e Google My Maps non vengono eliminati.</p>
-          <button id="delete-all-records" type="button" class="danger-button full">Elimina tutte le acquisizioni</button>
-        </div>
-        <div class="data-card"><div class="data-icon">↗</div><h2>CSV per Google My Maps</h2><p>Esporta tutti i punti della <strong>Mappa permanente</strong>, anche se hai già pulito l’Archivio. Include coordinate definitive, verifica e GPS originale.</p><button id="export-csv" type="button" class="primary full">Esporta CSV</button></div>
-        <div class="privacy-note"><strong>Importante</strong><p>Questa versione non sincronizza automaticamente Google My Maps. Il database è locale: esporta periodicamente un backup per evitare perdite di dati.</p><p>Riconoscimento del comune sul dispositivo, tramite confini amministrativi ISTAT 2026 (CC BY), distribuiti da <a href="https://github.com/guglielmo/geojson-italy" target="_blank" rel="noopener noreferrer">geojson-italy</a>. Non vengono inviate le tue coordinate a servizi di geocodifica. Quando apri la mappa live, il servizio OpenStreetMap riceve richieste delle sole tessere dell’area visualizzata; non vengono inviati i civici registrati. Con la vista Satellite, anche Esri riceve le richieste per l’area visualizzata; si applicano le condizioni del fornitore, da verificare per uso professionale.</p></div>
-        <p class="app-version" aria-label="Versione dell'applicazione">SalvaCivici · BETA 0.6.64</p>
+        <div class="data-card"><div class="data-icon">▣</div><h2>Salvataggio acquisizioni</h2><p>Salva o condividi soltanto il file delle acquisizioni del turno.</p><button id="export-json" type="button" class="secondary full">Salva acquisizioni</button></div>
+        <div class="data-card danger-zone"><h2>Elimina acquisizioni</h2><p>Solo dopo pubblicazione e backup verificati. Il catalogo e le mappe Google restano intatti.</p><button id="delete-all-records" type="button" class="danger-button full">Elimina acquisizioni</button></div>
+        <div class="privacy-note"><strong>Importante</strong><p>Le acquisizioni sono salvate localmente. Google My Maps e il catalogo vengono pubblicati attraverso il flusso di fine turno; la mappa conserva l’ultimo catalogo verificato offline.</p><p>Riconoscimento del comune sul dispositivo, tramite confini amministrativi ISTAT 2026 (CC BY), distribuiti da <a href="https://github.com/guglielmo/geojson-italy" target="_blank" rel="noopener noreferrer">geojson-italy</a>. Non vengono inviate le tue coordinate a servizi di geocodifica. Quando apri la mappa live, il servizio OpenStreetMap riceve richieste delle sole tessere dell’area visualizzata; non vengono inviati i civici registrati. Con la vista Satellite, anche Esri riceve le richieste per l’area visualizzata; si applicano le condizioni del fornitore, da verificare per uso professionale.</p></div>
+        <p class="app-version" aria-label="Versione dell'applicazione">SalvaCivici · BETA 0.7.0</p>
       </section>
     </main>
 
@@ -343,8 +292,8 @@
   <script src="comuni-mantova.js" defer></script>
   <script src="core.js" defer></script>
   <script src="cloud-merge.js" defer></script>
+  <script src="catalog-guard.js" defer></script>
   <script src="cloud-sync.js" defer></script>
-  <script src="drive-backup.js" defer></script>
   <script src="map-review.js" defer></script>
   <script src="map-features.js" defer></script>
   <script src="map-overview.js" defer></script>

@@ -25,6 +25,23 @@ service cloud.firestore {
       // Nessuna ricerca, cancellazione o lettura indiscriminata.
       allow list, delete: if false;
     }
+
+match /users/{uid}/catalog/published {
+  allow get: if request.auth != null && request.auth.uid == uid;
+  allow list, create, update, delete: if false;
+}
+match /users/{uid}/turn/current {
+  allow get: if request.auth != null && request.auth.uid == uid;
+  allow update: if request.auth != null && request.auth.uid == uid
+    && resource.data.schema == 'salvacivici-turn/1'
+    && request.resource.data.schema == resource.data.schema
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['payload','clearReceipt'])
+    && request.resource.data.payload is string
+    && request.resource.data.payload.size() <= 716800
+    && (!('clearReceipt' in request.resource.data) || (request.resource.data.clearReceipt is string && request.resource.data.clearReceipt.size() <= 100000));
+  allow list, create, delete: if false;
+}
+
     match /{document=**} {
       allow read, write: if false;
     }

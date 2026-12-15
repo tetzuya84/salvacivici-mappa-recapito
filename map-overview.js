@@ -5,12 +5,12 @@ function valid(r){
  return r&&Number.isFinite(r.lat)&&Math.abs(r.lat)<=90&&
    Number.isFinite(r.lon)&&Math.abs(r.lon)<=180;
 }
-function statusOf(r){return r.positionSource==='manual'?'manual':r.positionSource==='gps_confirmed'?'verified':'unverified';}
+function statusOf(r){return r.positionSource==='manual'?'manual':r.positionSource==='gps_confirmed'?'verified':'unverified';} // style only, catalog status never a verification of entrance
 function appleDirections(r){return 'https://maps.apple.com/?daddr='+r.lat+','+r.lon+'&dirflg=d';}
 function googleDirections(r){return 'https://www.google.com/maps/dir/?api=1&destination='+r.lat+','+r.lon+'&travelmode=driving';}
 function create({getRecords,onVerify,onEditData,notify}){
  const $=id=>document.getElementById(id);
- const town=$('overview-town'),filter=$('overview-status-filter'),
+ const town=$('overview-town'),
    civicSearch=$('overview-civic-search'),civicSelect=$('overview-civic-select'),
    summary=$('overview-summary'),empty=$('overview-empty'),detail=$('overview-detail'),
    title=$('overview-selected-title'),sub=$('overview-selected-status'),
@@ -133,15 +133,14 @@ function create({getRecords,onVerify,onEditData,notify}){
    if(!item){civicSelect.value='';return;}
    editPinButton.setAttribute('aria-label','Modifica pin: '+item.via+', '+item.civico+', '+item.comune);
    title.textContent=item.via+', '+item.civico;
-   sub.textContent=item.comune+' · '+(statusOf(item)==='manual'?'Pin corretto':statusOf(item)==='verified'?'Verificato':'Da verificare');
+   sub.textContent=item.comune+' · Catalogo pubblicato';
    coord.textContent=item.lat.toFixed(7)+', '+item.lon.toFixed(7);
    if([...civicSelect.options].some(x=>x.value===item.id))civicSelect.value=item.id;
    apple.href=appleDirections(item);google.href=googleDirections(item);
  }
  function filtered(){
    const term=searchTerm();
-   return records().filter(r=>(!town.value||r.comune===town.value)&&
-     (!filter.value||statusOf(r)===filter.value)&&matchesSearch(r,term));
+   return records().filter(r=>(!town.value||r.comune===town.value)&&matchesSearch(r,term));
  }
  function render(refit){
    if(!map||!layer)return;
@@ -149,8 +148,7 @@ function create({getRecords,onVerify,onEditData,notify}){
    rebuildCivicPicker();
    const list=filtered();
    const term=searchTerm();
-   const applied=[town.value&&'Comune: '+town.value,
-     filter.value&&'Stato: '+(filter.selectedOptions?.[0]?.textContent||filter.value)].filter(Boolean);
+   const applied=[town.value&&'Comune: '+town.value].filter(Boolean);
    filterResult.hidden=!applied.length;
    filterResult.textContent=applied.length
      ?list.length+' '+(list.length===1?'civico visibile':'civici visibili')+' · '+applied.join(' · ')+
@@ -313,10 +311,9 @@ function create({getRecords,onVerify,onEditData,notify}){
    setFiltersExpanded(false);
  }
  town.addEventListener('change',applyFiltersImmediately);
- filter.addEventListener('change',applyFiltersImmediately);
  civicSearch.addEventListener('input',()=>{
    // La ricerca prevale sui filtri precedenti; aggiorna subito anche i pin e la vista.
-   town.value='';filter.value='';
+   town.value='';
    setFiltersExpanded(false);
    render(true);
  });
@@ -325,7 +322,7 @@ function create({getRecords,onVerify,onEditData,notify}){
    if(!item)return;
    // Un civico trovato nella tendina deve essere visibile anche se
    // prima erano attivi filtri sul comune o sullo stato.
-   town.value='';filter.value='';
+   town.value='';
    render(false);
    select(item);
    if(map)map.setView([item.lat,item.lon],19,{animate:false});
