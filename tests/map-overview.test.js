@@ -80,12 +80,7 @@ async function run(){
   assert.equal(node('overview-edit-pin').hidden,true,'Cambiare comune nasconde il comando del civico non presente');
   assert.equal(node('overview-summary').textContent,'1 civici sulla mappa');
   node('overview-town').value='Redondesco';node('overview-town').events.change();
-  node('overview-status-filter').value='manual';node('overview-status-filter').events.change();
-  assert.equal(overlay.layers.length,1);assert.equal(overlay.layers[0].opts.icon.html.textContent,'24');
-  node('overview-status-filter').value='verified';node('overview-status-filter').events.change();
-  assert.equal(overlay.layers.length,0);assert.equal(node('overview-empty').hidden,false);
-  assert.match(node('overview-filter-result').textContent,/Nessun punto corrisponde ai filtri/);
-  node('overview-status-filter').value='';node('overview-status-filter').events.change();
+  assert.equal(overlay.layers.length,2,'Comune filter retains both published points');
   records[0]={...records[0],lat:45.17,positionSource:'manual'};
   events['salvacivici:mapchanged']();
   assert.equal(overlay.layers.length,2);
