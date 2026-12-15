@@ -1,6 +1,4 @@
-/* SalvaCivici Beta 0.6.39 — un solo accesso Google per Firebase e Drive personale.
-   Il Drive personale usa un access token OAuth solo in memoria.
-   Email/password resta come alternativa Firebase senza accesso Drive. */
+/* SalvaCivici Beta 0.7.0 — accesso Google per Firebase. Nessuna autorizzazione Drive necessaria alla sincronizzazione del turno. */
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut} from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
 
@@ -12,7 +10,7 @@ const CONFIG={
 };
 const auth=getAuth(initializeApp(CONFIG));
 const provider=new GoogleAuthProvider();
-provider.addScope("https://www.googleapis.com/auth/drive.file");
+// L’accesso al catalogo e alle acquisizioni usa Firebase; nessun permesso Drive richiesto dalla nuova UI.
 // Evita la scelta obbligatoria dell'account a ogni rinnovo; il controllo UID resta attivo.
 const button=document.getElementById("cloud-google-login");
 let underway=false;
@@ -50,15 +48,10 @@ async function onClick(){
     const previous=window.SCCloud?.getIdentity?.();
     if(previous?.uid&&previous.uid!==user.uid)
       throw Error("Account Google diverso dalla sessione dell’archivio. Nessun civico modificato.");
-    const driveToken=GoogleAuthProvider.credentialFromResult(result)?.accessToken;
-    if(!driveToken)throw Error("Google non ha rilasciato l'autorizzazione a Drive. Nessun civico modificato.");
     const session={localId:user.uid,email:user.email||"",idToken:await user.getIdToken(),refreshToken:user.refreshToken,expiresIn:"3600"};
     if(!window.SCCloud?.acceptGoogleAuth)throw Error("Il modulo cloud non è stato caricato. Riapri l’app.");
     window.SCCloud.acceptGoogleAuth(session);
-    const driveReady=!!window.SCDrive?.authorize({uid:user.uid,email:user.email||"",accessToken:driveToken});
-    notify(driveReady?
-      "Un solo accesso Google completato: cloud e Drive personale attivi. Sincronizza nell’Archivio per salvare il backup.":
-      "Cloud Google collegato, ma Drive non attivo. Controlla l'account prima di sincronizzare.",!driveReady);
+    notify("Accesso Google completato. Sincronizza le acquisizioni; il catalogo è separato.");
   }catch(error){
     notify(readable(error),true);
     // Annullare/chiudere il popup non disconnette una sessione Firebase valida.

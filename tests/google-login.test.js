@@ -52,11 +52,11 @@ async function attempt(mode,existingUid=null,ownerReject=false){
   assert.equal(success.loginCalls,1);
   assert.equal(success.accepted.localId,'own-account');
   assert.equal(success.accepted.refreshToken,'mock-refresh');
-  assert.equal(success.authorized,1);
+  assert.equal(success.authorized,0);
   assert.equal(success.forcedPicker,false);
   assert.equal(success.signedOut,0);
   assert.equal(success.disabled,false);
-  assert.ok(success.scopes.includes('https://www.googleapis.com/auth/drive.file'));
+  assert.deepEqual(success.scopes,[], 'Firebase login must not request Drive permissions');
   for(const mode of ['cancel','blocked','disabled']){
     const failed=await attempt(mode,'own-account');
     assert.equal(failed.signedOut,0,mode+' must not log out a previous session');
@@ -65,7 +65,7 @@ async function attempt(mode,existingUid=null,ownerReject=false){
   }
   const renewal=await attempt('success','own-account');
   assert.equal(renewal.signedOut,0);
-  assert.equal(renewal.authorized,1);
+  assert.equal(renewal.authorized,0);
   const wrong=await attempt('wrong','own-account',true);
   assert.equal(wrong.signedOut,1,'unexpected account must be signed out');
   assert.equal(wrong.authorized,0);
